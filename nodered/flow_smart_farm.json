@@ -1,0 +1,299 @@
+[
+    {
+        "id": "tab_smart_farm",
+        "type": "tab",
+        "label": "Smart Farm (DHT11, Soil & Pump)",
+        "disabled": false,
+        "info": "Flow untuk menghubungkan ESP32 (MQTT) dengan Web HTML Dashboard via WebSocket & HTTP Server"
+    },
+    {
+        "id": "ws_server_config",
+        "type": "websocket-listener",
+        "path": "/ws/iot",
+        "wholemsg": "false"
+    },
+    {
+        "id": "node_mqtt_in_sensors",
+        "type": "mqtt in",
+        "z": "tab_smart_farm",
+        "name": "MQTT In: Sensors (DHT11 & Soil)",
+        "topic": "iot/plant/sensors",
+        "qos": "0",
+        "datatype": "auto-detect",
+        "broker": "mqtt_config_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 190,
+        "y": 120,
+        "wires": [
+            [
+                "node_debug_sensors",
+                "node_ws_out"
+            ]
+        ]
+    },
+    {
+        "id": "node_debug_sensors",
+        "type": "debug",
+        "z": "tab_smart_farm",
+        "name": "Debug Sensor Data",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 480,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "node_ws_out",
+        "type": "websocket out",
+        "z": "tab_smart_farm",
+        "name": "Send to Web HTML (/ws/iot)",
+        "server": "ws_server_config",
+        "client": "",
+        "x": 550,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "node_ws_in",
+        "type": "websocket in",
+        "z": "tab_smart_farm",
+        "name": "Receive from Web HTML (/ws/iot)",
+        "server": "ws_server_config",
+        "client": "",
+        "x": 190,
+        "y": 240,
+        "wires": [
+            [
+                "node_json_parse_ws"
+            ]
+        ]
+    },
+    {
+        "id": "node_json_parse_ws",
+        "type": "json",
+        "z": "tab_smart_farm",
+        "name": "Parse JSON Cmd",
+        "property": "payload",
+        "action": "",
+        "pretty": false,
+        "x": 430,
+        "y": 240,
+        "wires": [
+            [
+                "node_func_handle_pump"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_handle_pump",
+        "type": "function",
+        "z": "tab_smart_farm",
+        "name": "Process Web Commands",
+        "func": "if (msg.payload) {\n    // 1. Perintah Manual Pompa\n    if (msg.payload.action === 'set_pump') {\n        let state = msg.payload.state; // 'ON' or 'OFF'\n        return [\n            { payload: state },                          // Out 1: ke MQTT pump set\n            { payload: JSON.stringify({ pump: state }) },// Out 2: feedback ke Web HTML\n            null                                         // Out 3: threshold\n        ];\n    }\n    // 2. Perintah Update Threshold Dinamis\n    if (msg.payload.action === 'set_threshold') {\n        let thData = {\n            on: parseInt(msg.payload.on) || 40,\n            off: parseInt(msg.payload.off) || 60\n        };\n        return [\n            null,\n            { payload: JSON.stringify({ th_on: thData.on, th_off: thData.off }) }, // Feedback ke Web\n            { payload: JSON.stringify(thData) }          // Out 3: ke MQTT pump threshold\n        ];\n    }\n}\nreturn null;",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 670,
+        "y": 240,
+        "wires": [
+            [
+                "node_mqtt_out_pump"
+            ],
+            [
+                "node_ws_out"
+            ],
+            [
+                "node_mqtt_out_thresh"
+            ]
+        ]
+    },
+    {
+        "id": "node_mqtt_out_pump",
+        "type": "mqtt out",
+        "z": "tab_smart_farm",
+        "name": "MQTT Out: Pump Set",
+        "topic": "iot/plant/pump/set",
+        "qos": "0",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "mqtt_config_local",
+        "x": 940,
+        "y": 210,
+        "wires": []
+    },
+    {
+        "id": "node_mqtt_out_thresh",
+        "type": "mqtt out",
+        "z": "tab_smart_farm",
+        "name": "MQTT Out: Pump Threshold",
+        "topic": "iot/plant/pump/threshold",
+        "qos": "0",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "mqtt_config_local",
+        "x": 960,
+        "y": 270,
+        "wires": []
+    },
+    {
+        "id": "node_mqtt_in_pump_status",
+        "type": "mqtt in",
+        "z": "tab_smart_farm",
+        "name": "MQTT In: Pump Status (from ESP)",
+        "topic": "iot/plant/pump/status",
+        "qos": "0",
+        "datatype": "utf8",
+        "broker": "mqtt_config_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 200,
+        "y": 340,
+        "wires": [
+            [
+                "node_func_pump_status_feedback"
+            ]
+        ]
+    },
+    {
+        "id": "node_func_pump_status_feedback",
+        "type": "function",
+        "z": "tab_smart_farm",
+        "name": "Wrap Status to JSON",
+        "func": "return { payload: JSON.stringify({ pump: msg.payload }) };",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 510,
+        "y": 340,
+        "wires": [
+            [
+                "node_ws_out"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_in_dashboard",
+        "type": "http in",
+        "z": "tab_smart_farm",
+        "name": "GET /dashboard",
+        "url": "/dashboard",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 190,
+        "y": 440,
+        "wires": [
+            [
+                "node_file_in_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "node_file_in_dashboard",
+        "type": "file in",
+        "z": "tab_smart_farm",
+        "name": "Read index.html",
+        "filename": "c:\\Users\\HYPE AMD\\OneDrive - Universitas Negeri Malang\\Documents\\BUILD IOT ON DESKTOP\\web\\index.html",
+        "filenameType": "str",
+        "format": "utf8",
+        "chunk": false,
+        "sendError": false,
+        "encoding": "none",
+        "allProps": false,
+        "x": 450,
+        "y": 440,
+        "wires": [
+            [
+                "node_http_resp_dashboard"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_resp_dashboard",
+        "type": "http response",
+        "z": "tab_smart_farm",
+        "name": "Serve HTML",
+        "statusCode": "200",
+        "headers": {
+            "content-type": "text/html; charset=utf-8"
+        },
+        "x": 710,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "node_http_in_hero",
+        "type": "http in",
+        "z": "tab_smart_farm",
+        "name": "GET /hero.jpg",
+        "url": "/hero.jpg",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 190,
+        "y": 520,
+        "wires": [
+            [
+                "node_file_in_hero"
+            ]
+        ]
+    },
+    {
+        "id": "node_file_in_hero",
+        "type": "file in",
+        "z": "tab_smart_farm",
+        "name": "Read hero.jpg",
+        "filename": "c:\\Users\\HYPE AMD\\OneDrive - Universitas Negeri Malang\\Documents\\BUILD IOT ON DESKTOP\\web\\hero.jpg",
+        "filenameType": "str",
+        "format": "",
+        "chunk": false,
+        "sendError": false,
+        "encoding": "none",
+        "allProps": false,
+        "x": 450,
+        "y": 520,
+        "wires": [
+            [
+                "node_http_resp_hero"
+            ]
+        ]
+    },
+    {
+        "id": "node_http_resp_hero",
+        "type": "http response",
+        "z": "tab_smart_farm",
+        "name": "Serve Image",
+        "statusCode": "200",
+        "headers": {
+            "content-type": "image/jpeg"
+        },
+        "x": 710,
+        "y": 520,
+        "wires": []
+    }
+]
